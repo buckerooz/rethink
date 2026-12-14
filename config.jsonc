@@ -81,5 +81,5 @@
     "storage_path": "./state"
   },
 
-  "log": ["status", "incoming", "HTTPS", "publish", "MGMT"]
+  "log": ["status", "incoming", "HTTPS", "publish", "MGMT", "BDVG_FX0003_US"]
 }
