@@ -1,3 +1,4 @@
+
 document.addEventListener('DOMContentLoaded', function () {})
 
 let ws
@@ -6,8 +7,10 @@ let reconnectTimer
 get('device_id').innerText = new URLSearchParams(window.location.search).get('id')
 get('device_status').innerText = 'Waiting for rethink connection...'
 
-// The socket lives at /device, a sibling of this page. Appending to the page's own path instead
-// asks for /monitordevice, which nothing serves.
+// Keep the original messages so toggling deduplication never loses data.
+const messageHistory = []
+
+// The socket lives at /device, a sibling of this page.
 function deviceSocketUrl() {
     const url = new URL('device', window.location.href)
     url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -42,10 +45,11 @@ function connect() {
     ws.onmessage = (ev) => {
         if (typeof ev.data === 'string') {
             const json = JSON.parse(ev.data)
+
             if (json.rx) {
-                const div = pushMessage('rx', json.rx, json.injected, json.type)
+                const message = recordMessage('rx', json.rx, json.injected, json.type)
                 if (json.type === 'packet') {
-                    div.onclick = () => {
+                    message.onClick = () => {
                         get('send2').value = json.rx
                         M.updateTextFields()
                     }
@@ -53,9 +57,9 @@ function connect() {
             }
 
             if (json.tx) {
-                const div = pushMessage('tx', json.tx, json.injected, json.type)
+                const message = recordMessage('tx', json.tx, json.injected, json.type)
                 if (json.type === 'packet') {
-                    div.onclick = () => {
+                    message.onClick = () => {
                         get('send1').value = json.tx
                         M.updateTextFields()
                     }
@@ -90,37 +94,127 @@ function connect() {
     }
 }
 
-// Same as the panel, and for the same reason its readyState check had to go: the restored socket can
-// still read as OPEN here and only report its close afterwards.
-window.addEventListener('pageshow', (ev) => {
-    if (ev.persisted) connect()
-})
+// Store each received message with its original timestamp.
+function recordMessage(direction, payload, injected, type) {
+    const message = {
+        direction,
+        payload,
+        injected: !!injected,
+        type: type || '',
+        timestamp: new Date(),
+        onClick: null,
+    }
 
-function pushMessage(direction, payload, injected, type) {
-    const timestamp = document.createElement('span')
+    messageHistory.push(message)
+    renderMessages()
+
+    return message
+}
+
+// Generate a stable key for messages that are safe to group together.
+function messageKey(message) {
+    return JSON.stringify([
+        message.direction,
+        message.payload,
+        message.injected,
+        message.type,
+    ])
+}
+
+// Render the message history according to the selected display mode.
+function renderMessages() {
     const messages = get('messages')
+    const shouldScroll = get('autoscroll').checked
 
-    timestamp.innerText = new Date().toLocaleTimeString()
-    timestamp.classList.add('timestamp')
+    messages.replaceChildren()
+
+    if (get('deduplicate').checked) {
+        const groups = new Map()
+
+        for (const message of messageHistory) {
+            const key = messageKey(message)
+
+            if (!groups.has(key)) {
+                groups.set(key, {
+                    first: message,
+                    last: message,
+                    count: 0,
+                })
+            }
+
+            const group = groups.get(key)
+            group.last = message
+            group.count++
+        }
+
+        for (const group of groups.values()) {
+            const div = createMessage(group.first)
+
+            if (group.count > 1) {
+                const count = document.createElement('span')
+                count.classList.add('typeLabel')
+                count.innerText = `${group.count} occurrences`
+                div.appendChild(count)
+            }
+
+            if (group.count > 1) {
+                const timestamp = document.createElement('span')
+                timestamp.classList.add('timestamp')
+                timestamp.innerText =
+                    `${group.first.timestamp.toLocaleTimeString()} – ` +
+                    `${group.last.timestamp.toLocaleTimeString()}`
+                div.appendChild(timestamp)
+            }
+
+            messages.appendChild(div)
+        }
+    } else {
+        for (const message of messageHistory) {
+            messages.appendChild(createMessage(message))
+        }
+    }
+
+    if (shouldScroll) messages.scrollTop = messages.scrollHeight
+}
+
+// Create a message element while preserving its original display behavior.
+function createMessage(message) {
     const div = document.createElement('div')
-    div.classList.add(direction, 'message')
-    if (injected) div.classList.add('injected')
-    div.innerText = payload
-    if (type && type !== 'packet') {
+    div.classList.add(message.direction, 'message')
+
+    if (message.injected) div.classList.add('injected')
+
+    div.innerText = message.payload
+
+    if (message.type && message.type !== 'packet') {
         const typeLabel = document.createElement('span')
-        typeLabel.innerText = type
+        typeLabel.innerText = message.type
         typeLabel.classList.add('typeLabel')
         div.appendChild(typeLabel)
     }
 
-    div.appendChild(timestamp)
+    // Keep the original timestamp for individual messages.
+    if (!get('deduplicate').checked) {
+        const timestamp = document.createElement('span')
+        timestamp.innerText = message.timestamp.toLocaleTimeString()
+        timestamp.classList.add('timestamp')
+        div.appendChild(timestamp)
+    }
 
-    messages.appendChild(div)
-
-    if (get('autoscroll').checked) messages.scrollTop = messages.scrollHeight
+    if (message.onClick) {
+        div.onclick = message.onClick
+    }
 
     return div
 }
+
+// Re-render immediately when the user changes display preferences.
+get('deduplicate').addEventListener('change', renderMessages)
+
+// Same as the panel, and for the same reason its readyState check had to go.
+window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted) connect()
+})
 
 function get(id) {
     return document.getElementById(id)
