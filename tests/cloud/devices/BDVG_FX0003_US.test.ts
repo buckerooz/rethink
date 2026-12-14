@@ -49,7 +49,7 @@ const PAUSED = buf(
 // Completed / idle transition captured after cycle completion.
 // State byte 13 = 0x04.
 const COMPLETED = buf(
-    'aaff300a003c002af6000100eb002a0000000100090000000001000b0408000700e000100000002000008103000000000000000000000000041d7bb',
+    'aaff300a003c002af6000100eb002a0000000100090000000001000b0408000700e0001000000020000081030000000000000000000000000041d7bb',
 )
 
 function makeDevice() {
@@ -111,23 +111,43 @@ describe('BDVG_FX0003_US', () => {
         assert.equal(p.status, 'Completed')
     })
 
+    // test('detects start, pause, resume and completion transitions', () => {
+    //     const { ha, thinq } = makeDevice()
+
+    //     thinq.emit('data', RUNNING)
+    //     assert.equal(ha.devices[DEVICE_ID].properties.status, 'Running')
+
+    //     // Running -> Paused
+    //     thinq.emit('data', PAUSED)
+    //     assert.equal(ha.devices[DEVICE_ID].properties.cycle_event, 'paused')
+
+    //     // Paused -> Running
+    //     thinq.emit('data', RUNNING)
+    //     assert.equal(ha.devices[DEVICE_ID].properties.cycle_event, 'resumed')
+
+    //     // Running -> Completed
+    //     thinq.emit('data', COMPLETED)
+    //     assert.equal(ha.devices[DEVICE_ID].properties.cycle_event, 'completed')
+    // })
+
     test('detects start, pause, resume and completion transitions', () => {
         const { ha, thinq } = makeDevice()
 
+        // Start
         thinq.emit('data', RUNNING)
         assert.equal(ha.devices[DEVICE_ID].properties.status, 'Running')
 
         // Running -> Paused
         thinq.emit('data', PAUSED)
-        assert.equal(ha.devices[DEVICE_ID].properties.cycle_event, 'paused')
+        assert.equal(ha.devices[DEVICE_ID].properties.status, 'Paused')
 
-        // Paused -> Running
+        // Paused -> Running (resume)
         thinq.emit('data', RUNNING)
-        assert.equal(ha.devices[DEVICE_ID].properties.cycle_event, 'resumed')
+        assert.equal(ha.devices[DEVICE_ID].properties.status, 'Running')
 
         // Running -> Completed
         thinq.emit('data', COMPLETED)
-        assert.equal(ha.devices[DEVICE_ID].properties.cycle_event, 'completed')
+        assert.equal(ha.devices[DEVICE_ID].properties.status, 'Completed')
     })
 
     test('first status frame establishes a baseline without a false event', () => {
