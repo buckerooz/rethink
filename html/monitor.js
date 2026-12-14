@@ -156,15 +156,16 @@ function renderMessages() {
                 count.innerText = `${group.count} occurrences`
                 div.appendChild(count)
             }
+            
+            const timestamp = document.createElement('span')
+            timestamp.classList.add('timestamp')
 
-            if (group.count > 1) {
-                const timestamp = document.createElement('span')
-                timestamp.classList.add('timestamp')
-                timestamp.innerText =
-                    `${group.first.timestamp.toLocaleTimeString()} – ` +
-                    `${group.last.timestamp.toLocaleTimeString()}`
-                div.appendChild(timestamp)
-            }
+            timestamp.innerText =
+                group.count > 1
+                    ? `${group.first.timestamp.toLocaleTimeString()} – ${group.last.timestamp.toLocaleTimeString()}`
+                    : group.first.timestamp.toLocaleTimeString()
+
+            div.appendChild(timestamp)
 
             messages.appendChild(div)
         }
